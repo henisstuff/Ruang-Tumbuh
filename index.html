@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF7EF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ruang Tumbuh" />
+  <meta name="description" content="Ibadah, Finance & Fisik dalam satu ruang tenang." />
+  <title>Ruang Tumbuh — Café Line-Art Edition</title>
+
+  <!-- PWA: manifest & ikon (file sungguhan, bukan Blob URL) -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
+  <!-- CSS hasil build Tailwind + font lokal (bisa offline) -->
+  <link rel="stylesheet" href="css/app.css" />
+  <!-- Leaflet disimpan lokal supaya peta tetap bisa dibuka saat offline -->
+  <link rel="stylesheet" href="vendor/leaflet.css" />
+  <script src="vendor/leaflet.js"></script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      background: linear-gradient(180deg, #FBF7EF 0%, #FBF7EF 38%, #DCE9FB 72%, #2B6CC4 92%, #1456B8 100%);
+      background-attachment: fixed;
+      color: #1A2B4C;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overscroll-behavior-y: none;
+    }
+    .app-shell {
+      background: linear-gradient(180deg, #FBF7EF 0%, #FBF7EF 42%, #DCE9FB 76%, #4582D6 94%, #1456B8 100%);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .doodle-border {
+      border: 1.5px solid rgba(20, 86, 184, 0.18);
+    }
+    .doodle-border-strong {
+      border: 1.75px solid #1456B8;
+    }
+    @keyframes bobShip {
+      0%, 100% { transform: translateY(0px) rotate(-1deg); }
+      50% { transform: translateY(-4px) rotate(1.5deg); }
+    }
+    .animate-ship {
+      animation: bobShip 3.4s ease-in-out infinite;
+    }
+    .leaflet-container {
+      font-family: 'Plus Jakarta Sans', sans-serif !important;
+      z-index: 10 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center">
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+  <!-- Main Mobile App Container -->
+  <div id="app" class="app-shell w-full max-w-md min-h-screen flex flex-col relative pb-28 shadow-2xl border-x border-cobalt/15">
+
+    <!-- TAB 1: BERANDA -->
+    <main id="tab-beranda" class="tab-view px-4 pt-5 space-y-4">
+      <header class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <h1 class="font-hand text-2xl font-bold text-cobalt tracking-wide leading-none">Ruang Tumbuh.</h1>
+            <span class="text-[10px] font-extrabold text-coral bg-coralSoft px-2 py-0.5 rounded-full border border-coral/25">하루</span>
+          </div>
+          <p id="home-greeting-date" class="text-[11px] font-semibold text-inkMuted mt-1">Kamis, 10 Desember 2026</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="bg-creamCard px-3 py-1.5 rounded-full doodle-border text-right">
+            <span id="home-live-clock" class="text-xs font-extrabold text-cobalt tabular-nums">14:19:00</span>
+          </div>
+          <button onclick="openSettingsModal()" class="w-9 h-9 rounded-full bg-creamCard hover:bg-cobaltSoft doodle-border flex items-center justify-center text-cobalt transition" aria-label="Pengaturan">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Pengingat backup -->
+      <div id="backup-reminder" class="hidden bg-coralSoft border border-coral/30 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-xs">
+        <p class="text-ink"><b class="text-coral">💾 Waktunya backup.</b> <span id="backup-reminder-text">Data hanya tersimpan di HP ini.</span></p>
+        <button onclick="exportDataJson()" class="shrink-0 bg-coral text-white font-bold px-3 py-1.5 rounded-full">Export</button>
+      </div>
+
+      <!-- Hand-Drawn Chibi Pirate Ship Line-Art Illustration -->
+      <div class="relative flex flex-col items-center justify-center pt-1 pb-1">
+        <svg class="w-64 h-36 overflow-visible animate-ship" viewBox="0 0 280 155" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M36 30 L36 40 M31 35 L41 35" stroke="#1456B8" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M242 28 L242 36 M238 32 L246 32" stroke="#C85A53" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="52" cy="56" r="3" stroke="#C85A53" stroke-width="1.6"/>
+          <path d="M222 48 Q232 42 238 50" stroke="#1456B8" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="142" y1="22" x2="142" y2="96" stroke="#1456B8" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M142 22 L168 28 L142 35 Z" fill="#C85A53" stroke="#C85A53" stroke-width="1.5" stroke-linejoin="round"/>
+          <circle cx="149" cy="28.5" r="1.5" fill="#FFFDF8"/>
+          <path d="M104 42 Q142 36 180 42 Q188 64 180 86 Q142 80 104 86 Q96 64 104 42 Z" fill="#FFFDF8" stroke="#1456B8" stroke-width="2.1" stroke-linejoin="round"/>
+          <circle cx="142" cy="60" r="11" fill="#DCE9FB" stroke="#1456B8" stroke-width="1.7"/>
+          <circle cx="138" cy="58" r="2.2" fill="#1456B8"/>
+          <line x1="133" y1="55" x2="143" y2="60" stroke="#1456B8" stroke-width="1.4" stroke-linecap="round"/>
+          <circle cx="146" cy="58" r="1.6" fill="#1456B8"/>
+          <path d="M139 63 Q142 66.5 145 63" stroke="#C85A53" stroke-width="1.7" stroke-linecap="round"/>
+          <line x1="133" y1="74" x2="151" y2="78" stroke="#C85A53" stroke-width="1.6" stroke-linecap="round"/>
+          <line x1="151" y1="74" x2="133" y2="78" stroke="#C85A53" stroke-width="1.6" stroke-linecap="round"/>
+          <line x1="186" y1="98" x2="216" y2="87" stroke="#1456B8" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M84 94 L196 94 L182 122 C178 126, 102 126, 98 122 Z" fill="#1456B8" stroke="#1456B8" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M88 100 L192 100" stroke="#C85A53" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="118" cy="111" r="4.5" fill="#FFFDF8" stroke="#C85A53" stroke-width="1.4"/>
+          <circle cx="140" cy="111" r="4.5" fill="#FFFDF8" stroke="#C85A53" stroke-width="1.4"/>
+          <circle cx="162" cy="111" r="4.5" fill="#FFFDF8" stroke="#C85A53" stroke-width="1.4"/>
+          <path d="M56 126 Q72 120 88 126 T120 126 T152 126 T184 126 T216 126 T232 126" stroke="#1456B8" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+          <path d="M74 134 Q90 129 106 134 T138 134 T170 134 T202 134" stroke="#1456B8" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="5 4" fill="none"/>
+        </svg>
+        <p class="font-hand text-base text-cobalt -mt-2">Ibadah · Finance · Fisik dalam satu ruang tenang</p>
+      </div>
+
+      <!-- Cobalt Blue 3-Column Quick Action Block -->
+      <section class="bg-cobalt rounded-2xl p-3 shadow-cafe text-white">
+        <div class="grid grid-cols-3 divide-x divide-white/25 text-center">
+          <button onclick="openQuickEntry('ibadah')" class="flex flex-col items-center justify-center py-1.5 px-2 hover:bg-white/10 rounded-l-xl transition group">
+            <svg class="w-8 h-8 mb-1.5 group-hover:scale-105 transition" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 8 A9 9 0 1 0 28 22 A7 7 0 1 1 22 8 Z"/>
+              <path d="M10 29 L26 29"/>
+              <path d="M13 29 L13 22 Q18 18 23 22 L23 29"/>
+            </svg>
+            <span class="text-xs font-bold tracking-wide">Catat Ibadah</span>
+            <span class="text-[10px] text-white/75 mt-0.5">Sholat & Dzikir</span>
+          </button>
+
+          <button onclick="openQuickEntry('finance')" class="flex flex-col items-center justify-center py-1.5 px-2 hover:bg-white/10 transition group">
+            <svg class="w-8 h-8 mb-1.5 group-hover:scale-105 transition" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="8" width="18" height="20" rx="4"/>
+              <path d="M13 14 L23 14 M13 19 L19 19"/>
+              <circle cx="24" cy="24" r="5" fill="#1456B8" stroke="white" stroke-width="1.7"/>
+              <path d="M24 22 L24 26"/>
+            </svg>
+            <span class="text-xs font-bold tracking-wide">Catat Finance</span>
+            <span class="text-[10px] text-white/75 mt-0.5">Masuk / Keluar</span>
+          </button>
+
+          <button onclick="openQuickEntry('fisik')" class="flex flex-col items-center justify-center py-1.5 px-2 hover:bg-white/10 rounded-r-xl transition group">
+            <svg class="w-8 h-8 mb-1.5 group-hover:scale-105 transition" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 22 C7 18, 12 16, 16 13 L19 16 C22 18, 28 18, 29 22 L29 25 L7 25 Z"/>
+              <path d="M14 15 L17 18 M11 17 L14 20"/>
+              <path d="M8 28 L28 28"/>
+            </svg>
+            <span class="text-xs font-bold tracking-wide">Catat Fisik</span>
+            <span class="text-[10px] text-white/75 mt-0.5">Gerak & Berat</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Next Prayer Real-Time Pill -->
+      <section onclick="switchTab('ibadah')" class="bg-creamCard rounded-2xl px-4 py-3 doodle-border shadow-cafe flex items-center justify-between cursor-pointer hover:border-cobalt transition">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-cobaltSoft text-cobalt flex items-center justify-center font-bold text-base">🕌</div>
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-inkMuted" id="home-prayer-loc">Jadwal Sholat · Memuat lokasi...</p>
+            <p class="text-xs font-extrabold text-ink mt-0.5" id="home-next-prayer-text">Ashar 15:15 · menuju waktu sholat</p>
+          </div>
+        </div>
+        <span class="text-xs font-extrabold text-cobalt bg-cobaltSoft px-2.5 py-1 rounded-full shrink-0" id="home-next-prayer-countdown">--:--</span>
+      </section>
+
+      <!-- Compact 1-Month Mini Calendar -->
+      <section class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe">
+        <div class="flex items-center justify-between mb-2.5">
+          <div>
+            <h3 id="cal-month-title" class="font-hand text-lg font-bold text-cobalt leading-none">Desember 2026</h3>
+            <p class="text-[10px] text-inkMuted mt-0.5">Ketuk tanggal untuk melihat jejak Ibadah, Finance & Fisik</p>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="shiftCalendarMonth(-1)" class="w-7 h-7 rounded-full bg-cream hover:bg-cobaltSoft text-cobalt font-extrabold flex items-center justify-center border border-creamBorder">‹</button>
+            <button onclick="shiftCalendarMonth(1)" class="w-7 h-7 rounded-full bg-cream hover:bg-cobaltSoft text-cobalt font-extrabold flex items-center justify-center border border-creamBorder">›</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-inkMuted mb-1">
+          <div>Sen</div><div>Sel</div><div>Rab</div><div>Kam</div><div>Jum</div><div>Sab</div><div>Min</div>
+        </div>
+        <div id="mini-calendar-grid" class="grid grid-cols-7 gap-1"></div>
+
+        <div class="flex items-center justify-center gap-4 text-[10px] font-bold text-inkMuted mt-2.5 pt-2 border-t border-creamBorder">
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cobalt"></span> Ibadah</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-coral"></span> Finance</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sage"></span> Fisik</span>
+        </div>
+
+        <div id="calendar-day-summary" class="hidden mt-3 bg-cream rounded-xl p-3 border border-creamBorder text-xs space-y-1.5"></div>
+      </section>
+    </main>
+
+    <!-- TAB 2: IBADAH -->
+    <main id="tab-ibadah" class="tab-view hidden px-4 pt-5 space-y-4">
+      <header class="flex items-center justify-between gap-2">
+        <div>
+          <h1 class="font-hand text-2xl font-bold text-cobalt leading-none">Ruang Ibadah 🕌</h1>
+          <p id="ibadah-loc-subtitle" class="text-[11px] text-inkMuted mt-1">Jadwal sholat real-time · Memuat...</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="detectLocationAndPrayerTimes(true)" class="bg-creamCard doodle-border text-cobalt font-bold text-[11px] px-2.5 py-1.5 rounded-full">📍 GPS</button>
+          <button onclick="togglePrayerNotification()" class="bg-creamCard doodle-border text-cobalt font-bold text-[11px] px-2.5 py-1.5 rounded-full flex items-center gap-1">
+            <span id="prayer-notif-icon">🔕</span>
+            <span id="prayer-notif-text">Pengingat</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="grid grid-cols-4 gap-1 bg-creamCard p-1 rounded-full doodle-border text-[11px] font-extrabold">
+        <button onclick="setIbadahSubtab('sholat')" data-ibsub="sholat" class="ib-sub-btn py-2 rounded-full bg-cobalt text-white transition">Sholat</button>
+        <button onclick="setIbadahSubtab('bacaan')" data-ibsub="bacaan" class="ib-sub-btn py-2 rounded-full text-inkMuted transition">Bacaan</button>
+        <button onclick="setIbadahSubtab('hafalan')" data-ibsub="hafalan" class="ib-sub-btn py-2 rounded-full text-inkMuted transition">Hafalan</button>
+        <button onclick="setIbadahSubtab('dzikir')" data-ibsub="dzikir" class="ib-sub-btn py-2 rounded-full text-inkMuted transition">Dzikir & Doa</button>
+      </div>
+
+      <!-- SUB-TAB 1: SHOLAT -->
+      <div id="ibview-sholat" class="ib-sub-view space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-xs font-extrabold text-ink">Tracking Sholat Real-Time</span>
+          <span id="sholat-progress-summary" class="text-[11px] font-bold text-sage bg-sageSoft px-2.5 py-0.5 rounded-full">0 / 5 Waktu Selesai</span>
+        </div>
+        <div id="sholat-list-container" class="space-y-2.5"></div>
+      </div>
+
+      <!-- SUB-TAB 2: BACAAN SHOLAT & DOA SHOLAT SUNAH -->
+      <div id="ibview-bacaan" class="ib-sub-view hidden space-y-3">
+        <div class="grid grid-cols-2 gap-1 bg-creamCard p-1 rounded-full doodle-border text-xs font-extrabold">
+          <button id="btn-bacaan-wajib" onclick="setBacaanMode('wajib')" class="py-1.5 rounded-full bg-cobalt text-white transition">🧎 Bacaan Sholat</button>
+          <button id="btn-bacaan-sunah" onclick="setBacaanMode('sunah')" class="py-1.5 rounded-full text-inkMuted transition">✨ Doa Sholat Sunah</button>
+        </div>
+        <input type="text" id="bacaan-search-input" oninput="renderBacaanSholatModule()" placeholder="🔍 Cari gerakan sholat atau sholat sunah..." class="w-full bg-creamCard border border-creamBorder rounded-xl px-3.5 py-2.5 text-xs outline-none" />
+        <div id="bacaan-sholat-list" class="space-y-2.5"></div>
+      </div>
+
+      <!-- SUB-TAB 3: HAFALAN & MEMO CARD -->
+      <div id="ibview-hafalan" class="ib-sub-view hidden space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-xs font-extrabold text-ink">Rencana Hafalan & Memo Card</span>
+          <button onclick="openAddHafalanModal()" class="bg-cobalt text-white font-bold text-[11px] px-3 py-1.5 rounded-full shadow-cafe">+ Rencana Hafalan</button>
+        </div>
+        <div id="hafalan-list-container" class="space-y-2.5"></div>
+      </div>
+
+      <!-- SUB-TAB 4: TASBIH DZIKIR & JURNAL DOA -->
+      <div id="ibview-dzikir" class="ib-sub-view hidden space-y-4">
+        <div id="dzikir-presets-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+        <div class="bg-creamCard rounded-2xl p-5 doodle-border shadow-cafe text-center space-y-3">
+          <p id="dzikir-arabic" dir="rtl" class="font-arabic text-3xl font-bold text-ink leading-loose">سُبْحَانَ اللَّهِ</p>
+          <p id="dzikir-latin" class="text-xs font-bold italic text-cobalt">Subḥānallāh</p>
+          <p id="dzikir-meaning" class="text-[11px] text-inkMuted">Maha Suci Allah</p>
+
+          <div class="flex items-center justify-center gap-1.5 pt-1 text-[11px] font-bold">
+            <button onclick="setDzikirTarget(33)" data-dtarget="33" class="dtarget-btn px-3 py-1 rounded-full bg-cobalt text-white">33×</button>
+            <button onclick="setDzikirTarget(100)" data-dtarget="100" class="dtarget-btn px-3 py-1 rounded-full bg-cream border border-creamBorder text-ink">100×</button>
+            <button onclick="setDzikirTarget(0)" data-dtarget="0" class="dtarget-btn px-3 py-1 rounded-full bg-cream border border-creamBorder text-ink">Bebas</button>
+          </div>
+
+          <div class="py-2">
+            <button onclick="tapDzikirCounter()" class="w-36 h-36 mx-auto rounded-full bg-cobalt hover:bg-cobaltDark active:scale-95 text-white shadow-nav flex flex-col items-center justify-center transition">
+              <span id="dzikir-current-count" class="text-4xl font-extrabold tabular-nums">0</span>
+              <span id="dzikir-target-label" class="text-[11px] text-white/80 mt-0.5">dari 33</span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between text-xs pt-2 border-t border-creamBorder">
+            <span class="text-inkMuted">Total hari ini: <b id="dzikir-today-total" class="text-cobalt">0</b></span>
+            <button onclick="resetDzikirCounter()" class="text-coral font-bold">↺ Reset</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1 bg-creamCard p-1 rounded-full doodle-border text-xs font-extrabold">
+          <button id="btn-doa-mode-jurnal" onclick="setDoaTabMode('jurnal')" class="py-1.5 rounded-full bg-cobalt text-white transition">🤲 Jurnal Doaku</button>
+          <button id="btn-doa-mode-pilihan" onclick="setDoaTabMode('pilihan')" class="py-1.5 rounded-full text-inkMuted transition">📖 Doa Pilihan</button>
+        </div>
+
+        <div id="doa-jurnal-panel" class="space-y-3">
+          <div class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-2.5 text-xs">
+            <h3 class="font-hand text-lg font-bold text-cobalt">Catat Doa & Hajat Pribadi</h3>
+            <input type="text" id="jurnal-doa-title" placeholder="Judul doa / hajat..." class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 font-semibold outline-none" />
+            <textarea id="jurnal-doa-body" rows="2" placeholder="Tuliskan isi doamu..." class="w-full bg-cream border border-creamBorder rounded-xl p-3 outline-none resize-none"></textarea>
+            <button onclick="savePersonalDoa()" class="w-full bg-cobalt text-white font-bold py-2.5 rounded-full shadow-cafe">Simpan ke Jurnal Doa</button>
+          </div>
+          <div id="jurnal-doa-list" class="space-y-2.5"></div>
+        </div>
+
+        <div id="doa-pilihan-panel" class="hidden space-y-2.5">
+          <input type="text" id="doa-pilihan-search" oninput="renderDoaPilihan()" placeholder="🔍 Cari doa harian..." class="w-full bg-creamCard border border-creamBorder rounded-xl px-3.5 py-2.5 text-xs outline-none" />
+          <div id="doa-pilihan-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- TAB 3: FINANCE -->
+    <main id="tab-finance" class="tab-view hidden px-4 pt-5 space-y-4">
+      <header class="flex items-center justify-between">
+        <div>
+          <h1 class="font-hand text-2xl font-bold text-cobalt leading-none">Ruang Finance 💳</h1>
+          <p class="text-[11px] text-inkMuted mt-1">Kelola rekening, mutasi, budget & target tabungan</p>
+        </div>
+        <button onclick="openAddTransactionModal()" class="bg-cobalt text-white font-bold text-xs px-3.5 py-2 rounded-full shadow-cafe">+ Transaksi</button>
+      </header>
+
+      <section class="bg-cobalt text-white rounded-2xl p-4 shadow-cafe flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-white/80">Total Saldo Gabungan</p>
+          <p id="fin-total-balance" class="text-xl font-extrabold tabular-nums mt-0.5">Rp 0</p>
+        </div>
+        <button onclick="openTransferModal()" class="bg-white/15 hover:bg-white/25 text-white font-bold text-xs px-3 py-2 rounded-full">⇄ Transfer</button>
+      </section>
+
+      <div class="grid grid-cols-4 gap-1 bg-creamCard p-1 rounded-full doodle-border text-[11px] font-extrabold">
+        <button onclick="setFinanceSubtab('rekening')" data-finsub="rekening" class="fin-sub-btn py-2 rounded-full bg-cobalt text-white transition">Rekening</button>
+        <button onclick="setFinanceSubtab('ringkasan')" data-finsub="ringkasan" class="fin-sub-btn py-2 rounded-full text-inkMuted transition">Ringkasan</button>
+        <button onclick="setFinanceSubtab('budget')" data-finsub="budget" class="fin-sub-btn py-2 rounded-full text-inkMuted transition">Budget</button>
+        <button onclick="setFinanceSubtab('goals')" data-finsub="goals" class="fin-sub-btn py-2 rounded-full text-inkMuted transition">Goals</button>
+      </div>
+
+      <div id="finview-rekening" class="fin-sub-view space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-xs font-extrabold text-ink">Daftar Rekening (Ketuk untuk edit)</span>
+          <button onclick="openAccountModal()" class="text-xs font-extrabold text-cobalt">+ Rekening</button>
+        </div>
+        <div id="accounts-grid" class="grid grid-cols-2 gap-2.5"></div>
+      </div>
+
+      <div id="finview-ringkasan" class="fin-sub-view hidden space-y-3">
+        <div class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-extrabold text-ink">Pengeluaran 7 Hari Terakhir</span>
+            <span id="fin-7day-total" class="text-xs font-extrabold text-coral">Rp 0</span>
+          </div>
+          <div id="fin-bar-chart" class="flex items-end gap-2 h-24 pt-3"></div>
+        </div>
+        <div class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-2">
+          <h3 class="text-xs font-extrabold text-ink">Riwayat Mutasi</h3>
+          <div id="fin-transactions-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div id="finview-budget" class="fin-sub-view hidden space-y-3">
+        <div class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-ink">Batas Anggaran Bulanan</h3>
+            <button onclick="openAddBudgetModal()" class="text-xs font-extrabold text-cobalt">+ Budget</button>
+          </div>
+          <div id="fin-budgets-list" class="space-y-2"></div>
+        </div>
+        <div class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-ink">Tagihan Rutin</h3>
+            <button onclick="openAddBillModal()" class="text-xs font-extrabold text-coral">+ Tagihan</button>
+          </div>
+          <div id="fin-bills-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div id="finview-goals" class="fin-sub-view hidden space-y-3">
+        <div class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-ink">Target Tabungan (Goals)</h3>
+            <button onclick="openAddGoalModal()" class="text-xs font-extrabold text-cobalt">+ Goal</button>
+          </div>
+          <div id="fin-goals-list" class="space-y-2"></div>
+        </div>
+        <div class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-ink">Wishlist Belanja</h3>
+            <button onclick="openAddWishlistModal()" class="text-xs font-extrabold text-coral">+ Wishlist</button>
+          </div>
+          <div id="fin-wishlist-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- TAB 4: FISIK -->
+    <main id="tab-fisik" class="tab-view hidden px-4 pt-5 space-y-4">
+      <header class="flex items-center justify-between">
+        <div>
+          <h1 class="font-hand text-2xl font-bold text-cobalt leading-none">Pelayaran Fisik ⚓</h1>
+          <p class="text-[11px] text-inkMuted mt-1">Rekam rute GPS ala Strava, gerak 5 mnt & berat badan</p>
+        </div>
+        <button onclick="openAddWorkoutModal()" class="bg-creamCard doodle-border text-cobalt font-bold text-xs px-3 py-2 rounded-full shadow-cafe transition">+ Manual</button>
+      </header>
+
+      <!-- 1. VIRTUAL PIRATE VOYAGE -->
+      <section class="bg-cobalt text-white rounded-2xl p-4 shadow-cafe space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-white/15 px-2.5 py-0.5 rounded-full">🏴‍☠️ Pelayaran Kapalmu</span>
+            <h2 id="voyage-route-title" class="font-hand text-xl font-bold mt-1">Serang → Pantai Anyer (40 km)</h2>
+          </div>
+          <div class="text-right shrink-0">
+            <p id="voyage-total-km" class="text-lg font-extrabold tabular-nums">0.0 km</p>
+            <p id="voyage-pct-label" class="text-[10px] text-white/80">0% tercapai</p>
+          </div>
+        </div>
+        <div class="relative pt-3 pb-1">
+          <div class="w-full h-2.5 bg-white/20 rounded-full overflow-hidden">
+            <div id="voyage-progress-bar" class="h-full bg-coral rounded-full transition-all duration-500" style="width: 10%"></div>
+          </div>
+          <span id="voyage-ship-marker" class="absolute -top-1 text-base transition-all duration-500" style="left: 5%">⛵</span>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-white/80">
+          <span id="voyage-milestone-hint">Kumpulkan jarak dari rute GPS atau olahraga!</span>
+          <button onclick="cycleVoyageDestination()" class="underline font-bold text-white shrink-0">Ganti Rute ↻</button>
+        </div>
+      </section>
+
+      <!-- 2. STRAVA-LIKE LIVE GPS ROUTE TRACKER -->
+      <section class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-hand text-xl font-bold text-cobalt leading-none">📍 Rekam Rute GPS (Live Map)</h2>
+            <p id="gps-status-text" class="text-[11px] text-inkMuted mt-0.5">Siap melacak jalan kaki, lari, atau bersepeda</p>
+          </div>
+          <button id="btn-sim-gps" onclick="toggleSimulatedWalk()" title="Hanya muncul di mode pengembang (?dev=1)" class="hidden text-[10px] font-extrabold bg-coralSoft text-coral px-2.5 py-1 rounded-full border border-coral/30">⚡ Simulasi Jalan</button>
+        </div>
+
+        <div class="relative rounded-2xl overflow-hidden border border-creamBorder h-48 bg-skyWash">
+          <div id="live-route-map" class="w-full h-full"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center bg-cream rounded-xl p-2.5 border border-creamBorder">
+          <div>
+            <p class="text-[10px] font-bold text-inkMuted">Jarak</p>
+            <p id="gps-live-dist" class="text-sm font-extrabold text-cobalt tabular-nums">0.00 km</p>
+          </div>
+          <div class="border-x border-creamBorder">
+            <p class="text-[10px] font-bold text-inkMuted">Durasi</p>
+            <p id="gps-live-time" class="text-sm font-extrabold text-ink tabular-nums">00:00</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold text-inkMuted">Pace</p>
+            <p id="gps-live-pace" class="text-sm font-extrabold text-coral tabular-nums">--'--"</p>
+          </div>
+        </div>
+
+        <div id="gps-idle-controls" class="flex gap-2">
+          <button onclick="startGpsRouteTracking()" class="flex-1 bg-cobalt hover:bg-cobaltDark text-white font-bold text-xs py-3 rounded-full shadow-cafe transition">▶ Mulai Rute GPS</button>
+        </div>
+        <div id="gps-active-controls" class="hidden flex gap-2">
+          <button onclick="cancelGpsRouteTracking()" class="px-4 py-3 rounded-full bg-cream border border-creamBorder text-inkMuted font-bold text-xs">Batal</button>
+          <button onclick="finishAndSaveGpsRoute()" class="flex-1 bg-sage hover:opacity-95 text-white font-bold text-xs py-3 rounded-full shadow-cafe transition">✓ Selesai & Simpan Rute</button>
+        </div>
+      </section>
+
+      <!-- 3. ANTI-MAGER: GERAK 5 MENIT + WEEKLY FLEXIBLE TARGET -->
+      <section class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-inkMuted">Target Santai · 7 Hari Terakhir</p>
+            <p id="fisik-weekly-minutes" class="text-sm font-extrabold text-cobalt mt-0.5">0 / 3 sesi · 0 menit</p>
+          </div>
+          <button onclick="openQuick5MinModal()" class="bg-coralSoft hover:bg-coral hover:text-white text-coral font-extrabold text-xs px-3 py-2 rounded-full border border-coral/25 transition shrink-0">⚡ Gerak 5 Menit</button>
+        </div>
+        <div id="fisik-weekly-stamps" class="grid grid-cols-3 gap-2"></div>
+      </section>
+
+      <!-- 4. WEIGHT & BMI TRACKER -->
+      <section class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-hand text-lg font-bold text-cobalt leading-none">Berat Badan & BMI</h2>
+            <p id="fisik-bmi-summary" class="text-[11px] text-inkMuted mt-1">Berat terakhir: -- kg · BMI: --</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="openHeightSettingModal()" class="bg-cream border border-creamBorder text-ink text-[11px] font-bold px-2.5 py-1.5 rounded-full">Tinggi: <span id="fisik-height-label">165</span>cm</button>
+            <button onclick="openAddWeightModal()" class="bg-coral text-white text-[11px] font-bold px-3 py-1.5 rounded-full">+ Timbang</button>
+          </div>
+        </div>
+        <div class="bg-cream rounded-xl p-3 border border-creamBorder">
+          <svg id="weight-trend-svg" class="w-full h-24 overflow-visible" viewBox="0 0 300 85"></svg>
+        </div>
+      </section>
+
+      <!-- 5. WORKOUT & SAVED GPS ROUTES HISTORY -->
+      <section class="bg-creamCard rounded-2xl p-4 doodle-border shadow-cafe space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-extrabold text-ink">Riwayat Olahraga & Rute Tersimpan</h3>
+          <span class="text-[10px] text-inkMuted">Ketuk rute GPS untuk lihat peta</span>
+        </div>
+        <div id="fisik-workouts-list" class="space-y-2"></div>
+      </section>
+    </main>
+
+    <!-- FLOATING COBALT CAPSULE BOTTOM NAVIGATION (4 TABS) -->
+    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[92%] max-w-[390px] bg-cobalt text-white rounded-full shadow-nav px-2 py-2 z-40 border border-white/20">
+      <div class="grid grid-cols-4 gap-1 text-center">
+        <button onclick="switchTab('beranda')" data-nav="beranda" class="nav-pill flex flex-col items-center justify-center py-1.5 rounded-full bg-white text-cobalt font-extrabold transition">
+          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
+          <span class="text-[10px]">Beranda</span>
+        </button>
+        <button onclick="switchTab('ibadah')" data-nav="ibadah" class="nav-pill flex flex-col items-center justify-center py-1.5 rounded-full text-white/80 font-semibold transition">
+          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <span class="text-[10px]">Ibadah</span>
+        </button>
+        <button onclick="switchTab('finance')" data-nav="finance" class="nav-pill flex flex-col items-center justify-center py-1.5 rounded-full text-white/80 font-semibold transition">
+          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span class="text-[10px]">Finance</span>
+        </button>
+        <button onclick="switchTab('fisik')" data-nav="fisik" class="nav-pill flex flex-col items-center justify-center py-1.5 rounded-full text-white/80 font-semibold transition">
+          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span class="text-[10px]">Fisik</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- MODALS -->
+  <div id="modal-memo-card" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-creamCard rounded-t-3xl sm:rounded-3xl p-5 w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl animate-pop border border-cobalt/20">
+      <div class="flex items-center justify-between pb-3 border-b border-creamBorder">
+        <div>
+          <h2 id="memo-modal-title" class="font-hand text-xl font-bold text-cobalt">QS. Al-Ikhlas</h2>
+          <p id="memo-modal-sub" class="text-[11px] text-inkMuted">Mode Uji Hafalan · Ketuk kotak biru untuk membuka</p>
+        </div>
+        <button onclick="closeModal('modal-memo-card')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted font-bold">✕</button>
+      </div>
+      <div class="flex items-center justify-between gap-2 py-2.5">
+        <button onclick="reshuffleMemoMasks()" class="text-xs font-bold bg-cobaltSoft text-cobalt px-3 py-1.5 rounded-full">🎲 Acak Tutup Kata & Latin</button>
+        <button onclick="revealAllMemoItems()" class="text-xs font-bold bg-cream border border-creamBorder text-ink px-3 py-1.5 rounded-full">👁️ Buka Semua</button>
+      </div>
+      <div id="memo-verses-container" class="flex-1 overflow-y-auto space-y-3 pr-1 my-1"></div>
+    </div>
+  </div>
+
+  <div id="modal-add-hafalan" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-creamCard rounded-t-3xl sm:rounded-3xl p-5 w-full max-w-md max-h-[88vh] overflow-y-auto shadow-2xl animate-pop space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-cobalt">+ Rencana Hafalan Baru</h2>
+        <button onclick="closeModal('modal-add-hafalan')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1 bg-cream p-1 rounded-full border border-creamBorder text-xs font-bold">
+        <button id="haf-src-quran" onclick="setHafalanSourceMode('quran')" class="py-1.5 rounded-full bg-cobalt text-white">📖 Surat Al-Qur'an</button>
+        <button id="haf-src-custom" onclick="setHafalanSourceMode('custom')" class="py-1.5 rounded-full text-inkMuted">✍️ Bacaan Sholat / Custom</button>
+      </div>
+      <div id="haf-form-quran" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-inkMuted mb-1">Pilih Surat (Tarik otomatis Arab, Latin, Arti & Audio qari)</label>
+          <select id="haf-surah-select" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 text-xs font-bold outline-none"></select>
+        </div>
+        <button id="btn-fetch-surah" onclick="addSurahFromApi()" class="w-full bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">Simpan & Buat Memo Card</button>
+      </div>
+      <div id="haf-form-custom" class="hidden space-y-2.5 text-xs">
+        <div id="haf-custom-step-wrap" class="hidden">
+          <input type="text" id="haf-custom-step" placeholder="Kelompok (mis: Sholat Dhuha / Doa Qunut)" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 outline-none" />
+        </div>
+        <input type="text" id="haf-custom-title" placeholder="Judul (mis: Doa Iftitah / Duduk Antara Dua Sujud)" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 outline-none" />
+        <textarea id="haf-custom-arabic" rows="2" placeholder="Teks Arab..." class="w-full bg-cream border border-creamBorder rounded-xl p-3 font-arabic text-base text-right outline-none"></textarea>
+        <input type="text" id="haf-custom-latin" placeholder="Bacaan Latin..." class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 outline-none" />
+        <input type="text" id="haf-custom-meaning" placeholder="Terjemahan..." class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 outline-none" />
+        <button id="haf-custom-save-btn" onclick="addCustomHafalan()" class="w-full bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">Simpan ke Rencana Hafalan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-account" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 id="modal-acc-title" class="font-hand text-xl font-bold text-cobalt">Tambah Rekening</h2>
+        <button onclick="closeModal('modal-account')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <input type="hidden" id="acc-edit-id" />
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Nama Rekening / Dompet</label>
+        <input type="text" id="acc-name-input" placeholder="Contoh: BCA Utama, GoPay, Tunai" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 text-sm font-semibold outline-none" />
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Saldo Saat Ini (Rp)</label>
+        <input type="number" id="acc-balance-input" placeholder="0" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 text-sm font-extrabold outline-none" />
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Warna Kartu</label>
+        <div class="flex gap-2">
+          <button type="button" onclick="pickAccountColor('#1456B8')" data-color="#1456B8" class="acc-color-dot w-7 h-7 rounded-full bg-[#1456B8]" aria-label="Warna #1456B8"></button>
+          <button type="button" onclick="pickAccountColor('#C85A53')" data-color="#C85A53" class="acc-color-dot w-7 h-7 rounded-full bg-[#C85A53]" aria-label="Warna #C85A53"></button>
+          <button type="button" onclick="pickAccountColor('#3E8E63')" data-color="#3E8E63" class="acc-color-dot w-7 h-7 rounded-full bg-[#3E8E63]" aria-label="Warna #3E8E63"></button>
+          <button type="button" onclick="pickAccountColor('#D9822B')" data-color="#D9822B" class="acc-color-dot w-7 h-7 rounded-full bg-[#D9822B]" aria-label="Warna #D9822B"></button>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button id="btn-delete-acc" onclick="deleteEditingAccount()" class="hidden px-3.5 py-2.5 rounded-full bg-coralSoft text-coral font-bold">Hapus</button>
+        <button onclick="saveAccountModal()" class="flex-1 bg-cobalt text-white font-bold py-2.5 rounded-full shadow-cafe">Simpan Rekening</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-transfer" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-cobalt">⇄ Transfer Antar Rekening</h2>
+        <button onclick="closeModal('modal-transfer')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Dari Rekening</label>
+        <select id="tf-from-select" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 font-bold outline-none"></select>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Ke Rekening</label>
+        <select id="tf-to-select" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 font-bold outline-none"></select>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Nominal (Rp)</label>
+        <input type="number" id="tf-amount-input" min="1" placeholder="100000" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 text-sm font-extrabold outline-none" />
+      </div>
+      <button onclick="executeAccountTransfer()" class="w-full bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">Kirim Transfer</button>
+    </div>
+  </div>
+
+  <div id="modal-transaction" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-cobalt">💳 Catat Transaksi</h2>
+        <button onclick="closeModal('modal-transaction')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1 bg-cream p-1 rounded-full border border-creamBorder font-bold">
+        <button id="tx-type-expense" onclick="setTxType('expense')" class="py-1.5 rounded-full bg-coral text-white">Pengeluaran</button>
+        <button id="tx-type-income" onclick="setTxType('income')" class="py-1.5 rounded-full text-inkMuted">Pemasukan</button>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Nominal (Rp)</label>
+        <input type="number" id="tx-amount" min="1" inputmode="numeric" placeholder="25000" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 text-sm font-extrabold outline-none" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block font-bold text-inkMuted mb-1">Kategori</label>
+          <select id="tx-category" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 font-bold outline-none"></select>
+        </div>
+        <div>
+          <label class="block font-bold text-inkMuted mb-1">Rekening</label>
+          <select id="tx-account" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 font-bold outline-none"></select>
+        </div>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Tanggal</label>
+        <input type="date" id="tx-date" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 font-semibold outline-none mb-2.5" />
+        <label class="block font-bold text-inkMuted mb-1">Catatan (Opsional)</label>
+        <input type="text" id="tx-note" placeholder="Kopi susu, bensin, dll..." class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 outline-none" />
+      </div>
+      <button onclick="saveTransaction()" class="w-full bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">Simpan Transaksi</button>
+    </div>
+  </div>
+
+  <div id="modal-fin-extra" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 id="fin-extra-title" class="font-hand text-xl font-bold text-cobalt">+ Tambah Item</h2>
+        <button onclick="closeModal('modal-fin-extra')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <input type="hidden" id="fin-extra-kind" />
+      <div id="fin-extra-fields" class="space-y-2.5"></div>
+      <button onclick="saveFinExtra()" class="w-full bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">Simpan</button>
+    </div>
+  </div>
+
+  <div id="modal-workout" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-cobalt">🏃‍♂️ Catat Olahraga Manual</h2>
+        <button onclick="closeModal('modal-workout')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Jenis Aktivitas</label>
+        <input type="text" id="wo-type" placeholder="Contoh: Jalan santai, Lari pagi, Yoga, Gym" value="Jalan Kaki / Jogging" class="w-full bg-cream border border-creamBorder rounded-xl px-3.5 py-2.5 font-semibold outline-none" />
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label class="block font-bold text-inkMuted mb-1">Durasi (mnt)*</label>
+          <input type="number" id="wo-duration" min="1" value="30" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 font-extrabold outline-none" />
+        </div>
+        <div>
+          <label class="block font-bold text-inkMuted mb-1">Jarak (km)</label>
+          <input type="number" id="wo-distance" step="0.1" min="0" placeholder="Opsional" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 outline-none" />
+        </div>
+        <div>
+          <label class="block font-bold text-inkMuted mb-1">Kalori</label>
+          <input type="number" id="wo-calories" min="0" placeholder="Opsional" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 outline-none" />
+        </div>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Perasaan Setelah Gerak</label>
+        <div class="grid grid-cols-3 gap-1.5 text-center font-bold">
+          <button type="button" onclick="pickWorkoutFeeling('Segar banget ✨')" class="wo-feel-btn py-2 rounded-xl bg-cobalt text-white">Segar ✨</button>
+          <button type="button" onclick="pickWorkoutFeeling('Keringetan puas 💦')" class="wo-feel-btn py-2 rounded-xl bg-cream border border-creamBorder">Puas 💦</button>
+          <button type="button" onclick="pickWorkoutFeeling('Lumayan gerak 🌱')" class="wo-feel-btn py-2 rounded-xl bg-cream border border-creamBorder">Lumayan 🌱</button>
+        </div>
+      </div>
+      <button onclick="saveWorkout()" class="w-full bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">Simpan Sesi Olahraga</button>
+    </div>
+  </div>
+
+  <div id="modal-5min" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-center text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-coral">⚡ Gerak Ringan 5 Menit</h2>
+        <button onclick="stop5MinTimer(); closeModal('modal-5min')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <div class="bg-cream rounded-2xl p-4 border border-creamBorder space-y-1.5">
+        <p id="five-min-step-badge" class="text-[10px] font-extrabold uppercase text-cobalt">Gerakan 1 / 5 · Peregangan Leher & Bahu</p>
+        <p id="five-min-clock" class="text-4xl font-extrabold text-ink tabular-nums py-1">05:00</p>
+        <p id="five-min-instruction" class="text-[11px] text-inkMuted">Putar bahu perlahan ke belakang dan tarik napas dalam.</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="btn-5min-toggle" onclick="toggle5MinTimer()" class="flex-1 bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">▶ Mulai 5 Menit</button>
+        <button onclick="complete5MinWorkout()" class="bg-sage text-white font-bold px-4 py-3 rounded-full">✓ Selesai</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-route-detail" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 id="rd-title" class="font-hand text-xl font-bold text-cobalt">Rute Lari Pagi</h2>
+          <p id="rd-date" class="text-[10px] text-inkMuted">2026-12-10</p>
+        </div>
+        <button onclick="closeModal('modal-route-detail')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <div class="rounded-2xl overflow-hidden border border-creamBorder h-48 bg-skyWash">
+        <div id="saved-route-map" class="w-full h-full"></div>
+      </div>
+      <div id="rd-stats" class="grid grid-cols-3 gap-2 text-center bg-cream rounded-xl p-2.5 border border-creamBorder"></div>
+      <button id="btn-share-strava-card" onclick="generateStravaRouteCard()" class="w-full bg-cobalt hover:bg-cobaltDark text-white font-bold py-2.5 rounded-full shadow-cafe flex items-center justify-center gap-1.5">
+        <span>📸</span> Buat Kartu Screenshot Ala Strava
+      </button>
+    </div>
+  </div>
+
+  <div id="modal-strava-share" class="hidden fixed inset-0 z-[70] bg-ink/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop text-center space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-cobalt">📸 Kartu Rute Siap Simpan</h2>
+        <button onclick="closeModal('modal-strava-share')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted font-bold">✕</button>
+      </div>
+      <div class="bg-cream rounded-2xl p-2 border border-creamBorder flex items-center justify-center overflow-hidden">
+        <img id="strava-share-preview-img" alt="Strava Route Card" class="max-h-[56vh] w-auto rounded-xl shadow-md" />
+      </div>
+      <button onclick="downloadStravaRouteCard()" class="w-full bg-coral hover:opacity-95 text-white font-bold text-xs py-3 rounded-full shadow-cafe flex items-center justify-center gap-1.5">
+        <span>⬇️</span> Simpan Gambar ke Galeri (PNG)
+      </button>
+    </div>
+  </div>
+
+  <div id="modal-weight" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-coral">⚖️ Catat Timbangan Berat Badan</h2>
+        <button onclick="closeModal('modal-weight')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <div>
+        <label class="block font-bold text-inkMuted mb-1">Berat Badan (kg)</label>
+        <input type="number" id="wt-kg" step="0.1" min="20" max="250" inputmode="decimal" placeholder="58.5" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 text-sm font-extrabold outline-none" />
+      </div>
+      <div id="weight-history" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+      <button onclick="saveWeightLog()" class="w-full bg-coral text-white font-bold py-3 rounded-full shadow-cafe">Simpan Berat Badan</button>
+    </div>
+  </div>
+
+  <div id="modal-height" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-cobalt">📏 Tinggi Badan</h2>
+        <button onclick="closeModal('modal-height')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+      <input type="number" id="ht-cm" min="100" max="230" inputmode="numeric" class="w-full bg-cream border border-creamBorder rounded-xl px-3 py-2.5 text-sm font-extrabold outline-none" />
+      <button onclick="saveHeight()" class="w-full bg-cobalt text-white font-bold py-3 rounded-full shadow-cafe">Simpan Tinggi Badan</button>
+    </div>
+  </div>
+
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-creamCard rounded-3xl p-5 w-full max-w-sm shadow-2xl animate-pop space-y-3.5 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="font-hand text-xl font-bold text-cobalt">⚙️ Pengaturan & Install HP</h2>
+        <button onclick="closeModal('modal-settings')" class="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-inkMuted">✕</button>
+      </div>
+
+      <div class="bg-cobaltSoft rounded-2xl p-3 border border-cobalt/20 space-y-1.5">
+        <p class="font-bold text-cobalt">📲 Install sebagai Aplikasi HP (PWA)</p>
+        <p class="text-[11px] text-inkMuted leading-relaxed">Buka menu browser (⋮ di Chrome Android atau ikon Share di Safari iPhone) lalu pilih <b>"Tambahkan ke Layar Utama"</b>.</p>
+        <button id="btn-pwa-install" onclick="triggerPwaInstall()" class="hidden w-full mt-1 bg-cobalt text-white font-bold py-2 rounded-full">Install Otomatis Sekarang</button>
+        <p id="pwa-status" class="text-[10px] text-inkMuted"></p>
+      </div>
+
+      <div class="space-y-2">
+        <p class="font-bold text-ink">💾 Cadangkan & Pulihkan Data (JSON)</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportDataJson()" class="bg-cobalt text-white font-bold py-2.5 rounded-full">⬇️ Export JSON</button>
+          <label class="bg-cream border border-creamBorder text-ink font-bold py-2.5 rounded-full text-center cursor-pointer">
+            ⬆️ Import JSON
+            <input type="file" accept=".json,application/json" class="hidden" onchange="importDataJson(this.files[0]); this.value='';" />
+          </label>
+        </div>
+        <p id="backup-last-info" class="text-[10px] text-inkMuted">Belum pernah backup.</p>
+      </div>
+
+      <div class="pt-2 border-t border-creamBorder space-y-1.5">
+        <p class="font-bold text-ink">🗑️ Mulai dari Awal</p>
+        <p class="text-[11px] text-inkMuted">Menghapus semua data di HP ini (termasuk data contoh dari versi lama). Export dulu kalau masih perlu.</p>
+        <button onclick="resetAllData()" class="w-full bg-coralSoft text-coral border border-coral/30 font-bold py-2.5 rounded-full">Reset Semua Data</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
